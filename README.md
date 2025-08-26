@@ -2,75 +2,74 @@
 
 <# Multi-Cloud VM Deployment Pipeline
 
+
 [![Packer](https://img.shields.io/badge/Build-Packer-orange.svg)](https://www.packer.io/)
-[![Terraform](https://img.shields.io/badge/Deploy-Terraform-7B42BC.svg)](https://www.terraform.io/)
+[![Terraform](https://img.shields.io/badge/Provision-Terraform-7B42BC.svg)](https://www.terraform.io/)
+[![Ansible](https://img.shields.io/badge/Configure-Ansible-red.svg)](https://www.ansible.com/)
 [![VMware](https://img.shields.io/badge/Platform-VMware-blue.svg)](https://www.vmware.com/)
 [![Azure](https://img.shields.io/badge/Platform-Azure-0078D4.svg)](https://azure.microsoft.com/)
 
-An automated pipeline for building and deploying a standardized web server across multiple cloud platforms. This project leverages Packer to create a "golden image" and Terraform to provision and deploy virtual machines, ensuring consistency and repeatability in hybrid cloud environments.
+An end-to-end automated pipeline for building, provisioning, and configuring a standardized web server application. This project uses a full IaC stack to ensure consistency, security, and repeatability for deployments across on-premises (VMware) and public cloud (Azure) environments.
 
 ### **Core Technologies**
 
-- **Packer:** Builds a standardized virtual machine image with a pre-configured OS, security updates, and a web server role.
-- **Terraform:** Manages the provisioning and deployment of infrastructure, using the Packer-generated images.
-- **VMware vSphere:** The on-premises virtualization platform for deploying and managing virtual machines.
-- **Microsoft Azure:** The public cloud environment for deploying and managing cloud resources.
-- **PowerShell / Bash:** Used within Packer to automate the operating system configuration.
+- **Packer:** Builds a standardized, pre-hardened VM image with a base OS and essential packages.
+- **Terraform:** Manages the provisioning of virtual machine resources, using the image created by Packer.
+- **Ansible:** Configures the deployed VM by installing the web server software (e.g., Apache/Nginx) and managing services.
+- **VMware vSphere:** The on-premises virtualization platform for deploying and managing VMs.
+- **Microsoft Azure:** The public cloud environment for provisioning cloud-based infrastructure.
 
 ### **Workflow**
 
-The project follows a two-stage workflow: **Build** and **Deploy**.
+The pipeline is separated into three distinct, automated stages: **Build**, **Provisioning**, and **Configuration**.
 
- +--------------------+      +--------------------+
- |   Packer Build     |      |  Terraform Deploy  |
-+--------------------+      +--------------------+
-         |                       |
-(1) packer build           (2) terraform apply
-|                       |
-v                       v
-+-----------------+       +-----------------+
-| Golden Image    |-----> | VM on vSphere   |
-| (vSphere Template) |       | or Azure        |
-+-----------------+       +-----------------+
-
++---------------+        +------------------+        +-----------------+
+|   1. Build    |------->|   2. Provision   |------->| 3. Configuration|
++---------------+        +------------------+        +-----------------+
+|   (Packer)    |        |    (Terraform)   |        |    (Ansible)    |
++---------------+        +------------------+        +-----------------+
+|   - Builds a  |        |  - Deploys VM from|        | - Installs and  |
+|     golden OS |        |    golden image  |        |   configures    |
+|     image     |        |  - Sets up networking|      |   web server    |
+|               |        |  - Manages firewall |        | - Manages users |
++---------------+        +------------------+        +-----------------+
 
 ### **Usage**
 
-#### **Step 1: Build the Golden Image with Packer**
+#### **Stage 1: Build a Golden Image with Packer**
 
-This step creates the standardized VM template for VMware.
+This step creates a standardized OS template for either VMware or Azure.
 
-1.  **Configure:** Update `packer-vmware.json` with your vSphere connection details and desired VM settings.
-2.  **Build:** Run the build command to create the image. This will connect to your vCenter, create a temporary VM, provision it, and save it as a template.
+1.  **Configure:** Update either `packer-vmware.json` or `packer-azure.json` with your credentials and build parameters.
+2.  **Build:** Run the build command for your chosen platform. This will create a VM template (on vSphere) or a Managed Image (on Azure).
     ```bash
     packer build packer-vmware.json
-    ```
-
-#### **Step 2: Deploy the Infrastructure with Terraform**
-
-Choose the provider you want to deploy to.
-
-**Option A: Deploy to VMware vSphere**
-
-1.  **Configure:** Update `terraform-vmware.tfvars` with your vSphere credentials and the name of the template created by Packer.
-2.  **Initialize:** Run `terraform init`.
-3.  **Deploy:** Run `terraform apply`. Terraform will connect to vSphere and deploy a new VM from your golden image.
-    ```bash
-    terraform init
-    terraform apply --auto-approve
-    ```
-
-**Option B: Deploy to Microsoft Azure**
-
-1.  **Configure:** Update `packer-azure.json` with your Azure credentials.
-2.  **Build:** Run `packer build packer-azure.json`. This will create a Managed Image in your Azure subscription.
-    ```bash
+    # OR
     packer build packer-azure.json
     ```
-3.  **Deploy:** Update `terraform-azure.tfvars` and run the Terraform commands to deploy a VM from the image.
+
+#### **Stage 2: Provision a VM with Terraform**
+
+Choose the cloud provider you want to deploy to.
+
+1.  **Configure:** Update the `terraform/variables.tf` file with the name of the image created in Stage 1.
+2.  **Initialize:** Run `terraform init` to download the necessary providers.
+3.  **Deploy:** Run `terraform apply` to provision the VM and all associated resources (networking, etc.).
     ```bash
+    cd terraform/vmware  # OR cd terraform/azure
     terraform init
     terraform apply --auto-approve
+    ```
+
+#### **Stage 3: Configure the VM with Ansible**
+
+This step uses Ansible to install the web server on the newly provisioned VM.
+
+1.  **Inventory:** Terraform will automatically output the IP address of the new VM. Update the `ansible/inventory` file with this IP address.
+2.  **Run Playbook:** Run the Ansible playbook to configure the web server.
+    ```bash
+    cd ansible
+    ansible-playbook -i inventory webserver.yml
     ```
 
 ### **License**
